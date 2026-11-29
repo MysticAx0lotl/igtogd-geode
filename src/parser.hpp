@@ -14,7 +14,7 @@ class Level
 {
 private:
     Level() = default;
-    geode::Result<void> load(const asp::fs::path& path);
+    geode::Result<void> load(const asp::fs::Path& path);
 
     std::vector<BlockObject> m_blocks;
     std::vector<BackgroundChange> m_backgrounds;
@@ -31,9 +31,9 @@ private:
     geode::Result<void> parseBackgrounds(const geode::ByteVector& data, size_t& offset);
 
 public:
-    explicit Level(const asp::fs::path& path);
+    explicit Level(const asp::fs::Path& path);
 
-    static geode::Result<Level> create(const asp::fs::path& path)
+    static geode::Result<Level> create(const asp::fs::Path& path)
     {
         Level level;
         GEODE_UNWRAP(level.load(path));

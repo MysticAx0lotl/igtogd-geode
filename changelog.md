@@ -1,3 +1,6 @@
+# v1.0.6
+- 2.2091 support (Geode v6)
+
 # v1.0.5
 - 2.2081 support (Geode v5)
 - Rewrite the import logic, should be significantly faster

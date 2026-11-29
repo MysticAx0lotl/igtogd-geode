@@ -20,26 +20,16 @@ static const file::FilePickOptions& getImportPickOptions()
     return OPTIONS;
 }
 
-static Result<std::pair<asp::fs::path, std::string>> handleLevelFile(asp::fs::path path)
+static Result<std::pair<asp::fs::Path, std::string>> handleLevelFile(asp::fs::Path path)
 {
-    asp::fs::path levelFilePath = path;
+    asp::fs::Path levelFilePath = path;
 
-    GEODE_UNWRAP_INTO(
-        bool pathIsDir,
-        asp::fs::isDirectory(path).mapErr(
-            [](auto const&)
-            {
-                return std::string("Failed to check if path is a directory");
-            }
-        )
-    );
-
-    if (pathIsDir)
+    if (path.isDir())
     {
         GEODE_UNWRAP_INTO(
-            auto files,
-            file::readDirectory(path).mapErr(
-                [](const std::string& err)
+            auto entries,
+            asp::fs::iterDir(path).mapErr(
+                [](const asp::fs::Error& err)
                 {
                     return fmt::format("Failed to read directory: {}", err);
                 }
@@ -47,30 +37,28 @@ static Result<std::pair<asp::fs::path, std::string>> handleLevelFile(asp::fs::pa
         );
 
         bool found = false;
-        for (const auto& filePath : files)
+        for (auto&& entryResult : entries)
         {
             GEODE_UNWRAP_INTO(
-                bool entryIsDir,
-                asp::fs::isDirectory(filePath).mapErr(
-                    [](auto const&)
-                    {
-                        return std::string("Failed to check entry");
-                    }
-                )
+                auto entry,
+                std::move(entryResult)
+                    .mapErr(
+                        [](const asp::fs::Error& err)
+                        {
+                            return fmt::format("Failed to read directory entry: {}", err);
+                        }
+                    )
             );
-            if (entryIsDir)
+
+            if (entry.isDir())
             {
                 continue;
             }
-            auto ext = utils::string::toLower(utils::string::pathToString(filePath.extension()));
-            if (!ext.empty() && ext.front() == '.')
-            {
-                ext.erase(0, 1);
-            }
 
-            if (ext == "dat")
+            auto ext = entry.path.extension();
+            if (ext && utils::string::toLower(std::string(*ext)) == "dat")
             {
-                levelFilePath = filePath;
+                levelFilePath = std::move(entry.path);
                 found = true;
                 break;
             }
@@ -100,27 +88,34 @@ static Result<std::pair<asp::fs::path, std::string>> handleLevelFile(asp::fs::pa
 
     GEODE_UNWRAP_INTO(auto innerLevelString, Level::buildObjectString(igLevel));
 
-    return Ok(std::make_pair(std::move(path), ZipUtils::compressString(innerLevelString, false, 0)));
+    return Ok(std::make_pair(std::move(path), ZipUtils::compressString(innerLevelString, false, 0, 0)));
 }
 
 class $modify(ImportLayer, LevelBrowserLayer)
 {
     struct Fields
     {
-        async::TaskHolder<Result<std::pair<asp::fs::path, std::string>>> m_importTask;
+        async::TaskHolder<Result<std::pair<asp::fs::Path, std::string>>> m_importTask;
     };
 
     void onImport()
     {
+        auto fields = m_fields.self();
+
+        if (fields->m_importTask.isPending())
+        {
+            return;
+        }
+
 #ifdef GEODE_IS_IOS
         auto mode = file::PickMode::OpenFile;
 #else
         auto mode = file::PickMode::OpenFolder;
 #endif
 
-        m_fields->m_importTask.spawn(
+        fields->m_importTask.spawn(
             "Importing Impossible Game Level",
-            [mode]() -> arc::Future<Result<std::pair<asp::fs::path, std::string>>>
+            [mode]() -> arc::Future<Result<std::pair<asp::fs::Path, std::string>>>
             {
                 auto pickResult = co_await file::pick(mode, getImportPickOptions());
                 if (pickResult.isErr() || !pickResult.unwrap().has_value())
@@ -131,7 +126,7 @@ class $modify(ImportLayer, LevelBrowserLayer)
                 co_return handleLevelFile(std::move(*pickResult.unwrap()));
             }(),
 
-            [this](Result<std::pair<asp::fs::path, std::string>> result) -> void
+            [this](Result<std::pair<asp::fs::Path, std::string>> result) -> void
             {
                 if (result.isErr())
                 {
@@ -146,22 +141,21 @@ class $modify(ImportLayer, LevelBrowserLayer)
                 auto [path, levelString] = std::move(result).unwrap();
 
                 std::string name;
-                for (auto it = path.begin(); it != path.end(); ++it)
+                for (auto part : path.components())
                 {
-                    auto part = utils::string::pathToString(*it);
-                    if (part.size() >= 4 && utils::string::toLower(part).substr(part.size() - 4) == ".lvl")
+                    if (part.size() >= 4 && utils::string::toLower(std::string(part)).ends_with(".lvl"))
                     {
-                        name = utils::string::pathToString(asp::fs::path(part).stem());
+                        name = std::string(asp::fs::PathView(part).stem().value_or(part));
                         break;
                     }
                 }
 
                 if (name.empty())
                 {
-                    auto ext = utils::string::toLower(utils::string::pathToString(path.extension()));
-                    if (ext == ".lvl")
+                    auto ext = path.extension();
+                    if (ext && utils::string::toLower(std::string(*ext)) == "lvl")
                     {
-                        name = utils::string::pathToString(path.stem());
+                        name = std::string(path.stem().value_or(""));
                     }
                 }
 
@@ -206,7 +200,7 @@ class $modify(ImportLayer, LevelBrowserLayer)
                 CircleBaseColor::Pink,
                 CircleBaseSize::Big
             );
-            auto* igImportBtn = CCMenuItemExt::createSpriteExtra(
+            auto* igImportBtn = Button::createWithNode(
                 sprite,
                 [this](auto)
                 {
@@ -216,16 +210,8 @@ class $modify(ImportLayer, LevelBrowserLayer)
 
             igImportBtn->setID("import-ig-level-button"_spr);
 
-            // This one has an ID but no layout which is CRINGE
-            if (search->m_searchType == SearchType::MyLists && search->m_searchIsOverlay)
-            {
-                btnMenu->addChildAtPosition(igImportBtn, Anchor::BottomLeft, {0, 60}, false);
-            }
-            else
-            {
-                btnMenu->addChild(igImportBtn);
-                btnMenu->updateLayout();
-            }
+            btnMenu->addChild(igImportBtn);
+            btnMenu->updateLayout();
         }
         return true;
     }

@@ -160,13 +160,13 @@ Result<void> Level::parseFalling(const ByteVector& data, size_t& offset)
     return Ok();
 }
 
-Result<void> Level::load(const asp::fs::path& path)
+Result<void> Level::load(const asp::fs::Path& path)
 {
     constexpr size_t kMinLevelFileSize = 10;
 
     auto data = GEODE_UNWRAP(
-        file::readBinary(path).mapErr(
-            [](auto&& err)
+        asp::fs::read(path).mapErr(
+            [](const asp::fs::Error& err)
             {
                 return fmt::format("Failed to read level file: {}", err);
             }
@@ -199,7 +199,7 @@ Result<void> Level::load(const asp::fs::path& path)
     return Ok();
 }
 
-Level::Level(const asp::fs::path& path)
+Level::Level(const asp::fs::Path& path)
 {
     if (load(path).isErr())
     {
