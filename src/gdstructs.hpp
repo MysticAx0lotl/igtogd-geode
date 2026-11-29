@@ -5,7 +5,7 @@
 struct BlockObject
 {
     int xPosition = 0;
-    int yPosition = 0; // for pits, this is the end X
+    int yPosition = 0; // for pits, this holds their endX position
     int objectType = 0;
 };
 
