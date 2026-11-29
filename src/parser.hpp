@@ -31,8 +31,6 @@ private:
     geode::Result<void> parseBackgrounds(const geode::ByteVector& data, size_t& offset);
 
 public:
-    explicit Level(const asp::fs::Path& path);
-
     static geode::Result<Level> create(const asp::fs::Path& path)
     {
         Level level;
@@ -69,19 +67,6 @@ public:
     {
         return m_backgrounds.size();
     }
-    [[nodiscard]] size_t getGravityCount() const
-    {
-        return m_gravity.size();
-    }
-    [[nodiscard]] size_t getRisingCount() const
-    {
-        return m_rising.size();
-    }
-    [[nodiscard]] size_t getFallingCount() const
-    {
-        return m_falling.size();
-    }
-
     [[nodiscard]] int getEndPos() const
     {
         return m_endPos;

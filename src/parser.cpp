@@ -5,7 +5,6 @@
 
 #include <Geode/utils/StringBuffer.hpp>
 
-#include <cstring>
 #include <fmt/format.h>
 #include <string>
 #include <string_view>
@@ -87,7 +86,6 @@ Result<void> Level::parseBlocks(const ByteVector& data, size_t& offset)
             .xPosition = xPos,
             .yPosition = yPos,
             .objectType = static_cast<int>(type),
-            .vectorIndex = static_cast<int>(i),
         });
     }
     return Ok();
@@ -111,9 +109,7 @@ Result<void> Level::parseBackgrounds(const ByteVector& data, size_t& offset)
         if (isCustom == 0)
         {
             GEODE_UNWRAP_INTO(int colorID, readInt(data, offset));
-            m_backgrounds.push_back(
-                {.xPosition = xPosition, .colorID = colorID, .colorName = "", .hasCustomTexture = false, .filePath = ""}
-            );
+            m_backgrounds.push_back({.xPosition = xPosition, .colorID = colorID});
         }
         else
         {
@@ -130,16 +126,8 @@ Result<void> Level::parseBackgrounds(const ByteVector& data, size_t& offset)
                 return Err("Custom background texture length exceeds the level data");
             }
 
-            std::string texturePath(reinterpret_cast<const char*>(data.data() + offset), strLen);
             offset += strLen;
-
-            m_backgrounds.push_back(
-                {.xPosition = xPosition,
-                 .colorID = 0,
-                 .colorName = "",
-                 .hasCustomTexture = true,
-                 .filePath = std::move(texturePath)}
-            );
+            m_backgrounds.push_back({.xPosition = xPosition, .colorID = 0});
         }
     }
     return Ok();
@@ -220,14 +208,6 @@ Result<void> Level::load(const asp::fs::Path& path)
 
     m_loaded = true;
     return Ok();
-}
-
-Level::Level(const asp::fs::Path& path)
-{
-    if (load(path).isErr())
-    {
-        m_loaded = false;
-    }
 }
 
 static Result<void> appendBlocks(const Level& level, StringBuffer<>& outResult)
