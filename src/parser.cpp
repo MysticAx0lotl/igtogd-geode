@@ -3,6 +3,8 @@
 #include "compat_defs.hpp"
 #include "gdstructs.hpp"
 
+#include <Geode/utils/StringBuffer.hpp>
+
 #include <cstring>
 #include <fmt/format.h>
 #include <string>
@@ -44,12 +46,33 @@ static Result<uint16_t> readShort(const ByteVector& data, size_t& offset)
     return Ok(value);
 }
 
+static Result<size_t> readCount(const ByteVector& data, size_t& offset)
+{
+    GEODE_UNWRAP_INTO(int value, readInt(data, offset));
+    if (value < 0)
+    {
+        return Err("Invalid negative record count in level data");
+    }
+
+    auto count = static_cast<size_t>(value);
+    if (count > data.size() - offset)
+    {
+        return Err("Record count exceeds the level data");
+    }
+    return Ok(count);
+}
+
 Result<void> Level::parseBlocks(const ByteVector& data, size_t& offset)
 {
-    GEODE_UNWRAP_INTO(uint16_t numBlocks, readShort(data, offset));
+    GEODE_UNWRAP_INTO(uint16_t rawNumBlocks, readShort(data, offset));
+    size_t numBlocks = rawNumBlocks;
+    if (numBlocks > (data.size() - offset) / 9)
+    {
+        return Err("Block count exceeds the level data");
+    }
 
     m_blocks.reserve(m_blocks.size() + numBlocks);
-    for (uint16_t i = 0; i < numBlocks; ++i)
+    for (size_t i = 0; i < numBlocks; ++i)
     {
         if (offset >= data.size())
         {
@@ -64,7 +87,7 @@ Result<void> Level::parseBlocks(const ByteVector& data, size_t& offset)
             .xPosition = xPos,
             .yPosition = yPos,
             .objectType = static_cast<int>(type),
-            .vectorIndex = i,
+            .vectorIndex = static_cast<int>(i),
         });
     }
     return Ok();
@@ -72,10 +95,10 @@ Result<void> Level::parseBlocks(const ByteVector& data, size_t& offset)
 
 Result<void> Level::parseBackgrounds(const ByteVector& data, size_t& offset)
 {
-    GEODE_UNWRAP_INTO(int numBG, readInt(data, offset));
+    GEODE_UNWRAP_INTO(size_t numBG, readCount(data, offset));
 
-    m_backgrounds.reserve(m_backgrounds.size() + static_cast<size_t>(numBG));
-    for (int i = 0; i < numBG; i++)
+    m_backgrounds.reserve(m_backgrounds.size() + numBG);
+    for (size_t i = 0; i < numBG; i++)
     {
         GEODE_UNWRAP_INTO(int xPosition, readInt(data, offset));
 
@@ -124,9 +147,9 @@ Result<void> Level::parseBackgrounds(const ByteVector& data, size_t& offset)
 
 Result<void> Level::parseGravity(const ByteVector& data, size_t& offset)
 {
-    GEODE_UNWRAP_INTO(int numGrav, readInt(data, offset));
-    m_gravity.reserve(m_gravity.size() + static_cast<size_t>(numGrav));
-    for (int i = 0; i < numGrav; i++)
+    GEODE_UNWRAP_INTO(size_t numGrav, readCount(data, offset));
+    m_gravity.reserve(m_gravity.size() + numGrav);
+    for (size_t i = 0; i < numGrav; i++)
     {
         GEODE_UNWRAP_INTO(int gravVal, readInt(data, offset));
         m_gravity.push_back({gravVal});
@@ -136,9 +159,9 @@ Result<void> Level::parseGravity(const ByteVector& data, size_t& offset)
 
 Result<void> Level::parseRising(const ByteVector& data, size_t& offset)
 {
-    GEODE_UNWRAP_INTO(int numRise, readInt(data, offset));
-    m_rising.reserve(m_rising.size() + static_cast<size_t>(numRise));
-    for (int i = 0; i < numRise; i++)
+    GEODE_UNWRAP_INTO(size_t numRise, readCount(data, offset));
+    m_rising.reserve(m_rising.size() + numRise);
+    for (size_t i = 0; i < numRise; i++)
     {
         GEODE_UNWRAP_INTO(int startX, readInt(data, offset));
         GEODE_UNWRAP_INTO(int endX, readInt(data, offset));
@@ -149,9 +172,9 @@ Result<void> Level::parseRising(const ByteVector& data, size_t& offset)
 
 Result<void> Level::parseFalling(const ByteVector& data, size_t& offset)
 {
-    GEODE_UNWRAP_INTO(int numFall, readInt(data, offset));
-    m_falling.reserve(m_falling.size() + static_cast<size_t>(numFall));
-    for (int i = 0; i < numFall; i++)
+    GEODE_UNWRAP_INTO(size_t numFall, readCount(data, offset));
+    m_falling.reserve(m_falling.size() + numFall);
+    for (size_t i = 0; i < numFall; i++)
     {
         GEODE_UNWRAP_INTO(int startX, readInt(data, offset));
         GEODE_UNWRAP_INTO(int endX, readInt(data, offset));
@@ -207,7 +230,7 @@ Level::Level(const asp::fs::Path& path)
     }
 }
 
-static Result<void> appendBlocks(const Level& level, std::string& outResult)
+static Result<void> appendBlocks(const Level& level, StringBuffer<>& outResult)
 {
     constexpr int kOffsetX135 = 135;
     constexpr int kOffsetY15 = 15;
@@ -232,8 +255,7 @@ static Result<void> appendBlocks(const Level& level, std::string& outResult)
 
         if (block.objectType != static_cast<int>(ShapeType::Pit))
         {
-            fmt::format_to(
-                std::back_inserter(outResult),
+            outResult.append(
                 "1,{},2,{},3,{},21,0,24,0;",
                 objID,
                 block.xPosition - kOffsetX135,
@@ -248,7 +270,7 @@ static Result<void> appendBlocks(const Level& level, std::string& outResult)
 
             for (int j = 0; j < iterations; j++)
             {
-                fmt::format_to(std::back_inserter(outResult), "1,9,2,{},3,0,21,0,24,0;", currentX);
+                outResult.append("1,9,2,{},3,0,21,0,24,0;", currentX);
                 currentX += 30;
             }
         }
@@ -256,7 +278,7 @@ static Result<void> appendBlocks(const Level& level, std::string& outResult)
     return Ok();
 }
 
-static Result<void> appendBackgrounds(const Level& level, std::string& outResult)
+static Result<void> appendBackgrounds(const Level& level, StringBuffer<>& outResult)
 {
     constexpr int kOffsetX165 = 165;
     constexpr int kBlackColorID = 5;
@@ -294,8 +316,7 @@ static Result<void> appendBackgrounds(const Level& level, std::string& outResult
         }
 
         int xPosition = background.xPosition + kOffsetX165;
-        fmt::format_to(
-            std::back_inserter(outResult),
+        outResult.append(
             "1,899,2,{},3,3000,7,{},8,{},9,{},10,0.25,23,1000,155,1,35,1;"
             "1,899,2,{},3,3030,7,{},8,{},9,{},10,0.25,23,1001,155,1,35,1;"
             "1,899,2,{},3,3060,7,{},8,{},9,{},10,0.25,23,1009,155,1,35,1;",
@@ -316,7 +337,7 @@ static Result<void> appendBackgrounds(const Level& level, std::string& outResult
     return Ok();
 }
 
-static void appendCameraFlip(const Level& level, std::string& outResult)
+static void appendCameraFlip(const Level& level, StringBuffer<>& outResult)
 {
     constexpr int kOffsetX135 = 135;
     constexpr int kOffsetX165 = 165;
@@ -331,8 +352,7 @@ static void appendCameraFlip(const Level& level, std::string& outResult)
         currentlyInverted = !currentlyInverted;
 
         int xPosition = grav.xPosition + kOffsetX165;
-        fmt::format_to(
-            std::back_inserter(outResult),
+        outResult.append(
             "{}{}{}{}{};",
             kSSOData.stringPrefix,
             xPosition,
@@ -348,8 +368,7 @@ static void appendCameraFlip(const Level& level, std::string& outResult)
         int endXPos = (rise.startXPosition == rise.endXPosition) ? (level.getEndPos() - kOffsetX495)
                                                                  : (rise.endXPosition - kOffsetX495);
 
-        fmt::format_to(
-            std::back_inserter(outResult),
+        outResult.append(
             "{}23{}{}{};{}1915{}{}{};",
             kGRBData.stringPrefix,
             kGRBData.stringMiddle,
@@ -368,8 +387,7 @@ static void appendCameraFlip(const Level& level, std::string& outResult)
         int endXPos = (fall.startXPosition == fall.endXPosition) ? (level.getEndPos() - kOffsetY15)
                                                                  : (fall.endXPosition - kOffsetY15);
 
-        fmt::format_to(
-            std::back_inserter(outResult),
+        outResult.append(
             "{}23{}{}{};{}1915{}{}{};",
             kGBFData.stringPrefix,
             kGBFData.stringMiddle,
@@ -390,12 +408,7 @@ Result<std::string> Level::buildObjectString(const Level& inLevel)
         return Err("Failed to build object string: level was not properly loaded");
     }
 
-    std::string result;
-    size_t estimatedSize = kLevelStringBase.size() + (inLevel.getBlockCount() * 32) +
-        (inLevel.getBackgroundCount() * 220) + (inLevel.getGravityCount() * 80) + (inLevel.getRisingCount() * 60) +
-        (inLevel.getFallingCount() * 60);
-
-    result.reserve(estimatedSize);
+    StringBuffer<> result;
     result.append(kLevelStringBase);
 
     GEODE_UNWRAP(appendBlocks(inLevel, result));
@@ -403,5 +416,5 @@ Result<std::string> Level::buildObjectString(const Level& inLevel)
 
     appendCameraFlip(inLevel, result);
 
-    return Ok(std::move(result));
+    return Ok(result.str());
 }
