@@ -1,3 +1,10 @@
+# v1.0.7
+- 2.2091 support (Geode v6)
+
+# v1.0.6
+- Properly fix rising and falling block effects (they were reversed before)
+- Redo camera flipping effect with the Splitscreen shader instead of using the mirror portal/camera trigger setup
+
 # v1.0.5
 - 2.2081 support (Geode v5)
 - Rewrite the import logic, should be significantly faster

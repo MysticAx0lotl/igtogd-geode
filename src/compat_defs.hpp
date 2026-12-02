@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <string_view>
 
@@ -10,28 +9,6 @@ enum class ShapeType : uint8_t
     Spike = 1,
     Pit = 2
 };
-
-enum class GDObjectID : uint16_t
-{
-    DefaultBlock = 1,
-    Spike = 8,
-    Pit = 9,
-    NoEnter = 22,
-    EnterUp = 23,
-    EnterDown = 24,
-    EnterRight = 25,
-    EnterLeft = 26,
-    ShrinkEnter = 27,
-    GrowEnter = 28,
-    ColorTrigger = 29,
-    SplitShader = 2924
-};
-
-namespace Colors
-{
-    constexpr std::array<uint8_t, 3> kIgBlack = {0, 0, 0};
-    constexpr std::array<uint8_t, 3> kIgTeal = {63, 184, 199};
-} // namespace Colors
 
 constexpr std::string_view kLevelStringBase =
     "kS38,1_63_2_184_3_199_11_255_12_255_13_255_4_-1_6_1000_7_1_15_1_18_0_8_1|"
